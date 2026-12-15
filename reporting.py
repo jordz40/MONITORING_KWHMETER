@@ -57,6 +57,10 @@ def _coverage_text(day_start, day_end, start, end) -> str | None:
         return None
     if not opened and not closed:
         return f"{start:%H:%M}–{end:%H:%M}"
+    # A measured window that begins on an earlier date (a multi-day gap filled
+    # from the meter counters) must say which days it spans.
+    if start.date() < day_start.date():
+        return f"{start:%d %b %H:%M}–{end:%d %b %H:%M}"
     if not opened:
         return f"mulai {start:%H:%M}"
     return f"s/d {end:%H:%M}"
@@ -267,8 +271,8 @@ def build_profile_workbook(profile: dict, heatmap: dict) -> BytesIO:
     daily.append([f"PROFIL BEBAN — {profile['date']} — {scope}"])
     daily["A1"].font = Font(bold=True, size=12)
     daily.append(["Beban puncak (kW)", profile["peakKw"]])
-    daily.append(["Jam terpuncak",
-                  f"{profile['peakHour']:02d}:00" if profile["peakHour"] is not None else "-"])
+    peak = next((hour for hour in profile["hours"] if hour["hour"] == profile["peakHour"]), None)
+    daily.append(["Jam terpuncak", peak["label"] if peak else "-"])
     daily.append(["Total energi (kWh)", round(profile["totalKwh"], 3)])
     daily.append([])
 
@@ -290,7 +294,12 @@ def build_profile_workbook(profile: dict, heatmap: dict) -> BytesIO:
     heat["A1"].font = Font(bold=True, size=12)
     heat.append([])
     header_row = heat.max_row + 1
-    _style_header_row(heat, ["Tgl"] + [f"{hour:02d}" for hour in range(24)] + ["Total kWh"], header_row)
+    offset = heatmap.get("dayEndHour", 0)
+    _style_header_row(
+        heat,
+        ["Tgl"] + [f"{(offset + hour) % 24:02d}" for hour in range(24)] + ["Total kWh"],
+        header_row,
+    )
 
     for day in heatmap["days"]:
         heat.append([day["day"]]

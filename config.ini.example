@@ -20,7 +20,7 @@ port = 40000
 ; Seberapa sering counter kWh dicatat ke database (menit).
 ; 1 = profil beban per jam jadi lebih halus (±158 MB/tahun untuk 5 meter).
 sample_minutes = 1
-; Jam penutupan hari laporan:
-;   0  = hari kalender biasa (00:00 - 24:00)
-;   22 = siklus tarif (22:00 hari sebelumnya s/d 22:00 hari itu)
-day_end_hour = 0
+; Jam mulai hari laporan (batas shift):
+;   0 = hari kalender biasa (00:00 - 24:00)
+;   7 = hari produksi shift (07:00 tanggal itu s/d 06:59 besoknya)
+day_end_hour = 7

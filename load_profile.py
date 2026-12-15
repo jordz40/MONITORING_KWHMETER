@@ -107,9 +107,13 @@ def hourly_profile(day: date, meters: list[dict], selection: str = "all") -> dic
             kw = (kwh / (seconds / 3600)) if seconds > 0 else None
             reporting = 1 if seconds > 0 else 0
 
+        # Bucket 0 is the first hour of the reporting day, which starts at
+        # DAY_END_HOUR (07:00 for the shift day) rather than at midnight.
+        clock_hour = (storage.DAY_END_HOUR + index) % 24
         hours.append({
             "hour": index,
-            "label": f"{index:02d}:00",
+            "clockHour": clock_hour,
+            "label": f"{clock_hour:02d}:00",
             "kw": kw,
             "kwh": kwh if seconds > 0 else None,
             "coveredMinutes": round(seconds / 60, 1),
@@ -158,6 +162,7 @@ def monthly_heatmap(year: int, month: int, meters: list[dict], selection: str = 
     return {
         "year": year,
         "month": month,
+        "dayEndHour": storage.DAY_END_HOUR,
         "selection": selection,
         "maxKw": max_kw,
         "days": days,

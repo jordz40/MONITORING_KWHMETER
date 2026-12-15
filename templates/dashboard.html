@@ -485,7 +485,8 @@ async function refresh() {
     : `GAGAL — ${db.error || 'tidak diketahui'}`;
   document.getElementById('settingsDayCycle').textContent = db.dayEndHour === 0
     ? '00:00 – 24:00 (tanggal kalender)'
-    : `ditutup ${String(db.dayEndHour).padStart(2, '0')}:00 (siklus tarif)`;
+    : `${String(db.dayEndHour).padStart(2, '0')}:00 – `
+      + `${String((db.dayEndHour + 23) % 24).padStart(2, '0')}:59 besok (hari shift)`;
 
   d.machines.forEach(m => {
     const arr = machineSeries[m.id] || (machineSeries[m.id] = []);
@@ -658,8 +659,9 @@ function ensureProfileMeters() {
 
 function renderProfile(data) {
   document.getElementById('profilePeak').textContent = fmt(data.peakKw);
+  const peakHour = data.hours.find(hour => hour.hour === data.peakHour);
   document.getElementById('profilePeakHour').textContent =
-    data.peakHour === null ? '--' : `${String(data.peakHour).padStart(2, '0')}:00`;
+    peakHour ? peakHour.label : '--';
   document.getElementById('profileKwh').textContent = fmt(data.totalKwh);
   document.getElementById('profileHours').textContent = data.hours.filter(hour => hour.kw !== null).length;
   document.getElementById('profileSub').textContent =
@@ -713,16 +715,20 @@ function renderHeatmap(data) {
   const summary = data.selection === 'all' ? 'total pabrik' : data.selection;
   document.getElementById('heatmapSub').textContent = `${MONTH_NAMES[data.month - 1]} ${data.year} · ${summary}`;
   const max = data.maxKw || 1;
-  const header = ['Tgl', ...Array.from({length: 24}, (_, hour) => String(hour).padStart(2, '0'))];
+  // Column 0 is the first hour of the reporting day, which starts at
+  // dayEndHour (07:00 for the shift day), not at midnight.
+  const offset = data.dayEndHour || 0;
+  const clock = index => String((offset + index) % 24).padStart(2, '0');
+  const header = ['Tgl', ...Array.from({length: 24}, (_, hour) => clock(hour))];
   const rows = data.days.map(day => {
     const cells = day.hours.map((kw, hour) => {
       if (kw === null || kw === undefined) {
-        return `<td class="hm-cell hm-empty" title="Tgl ${day.day} jam ${String(hour).padStart(2, '0')}:00 — tidak ada data"></td>`;
+        return `<td class="hm-cell hm-empty" title="Tgl ${day.day} jam ${clock(hour)}:00 — tidak ada data"></td>`;
       }
       const ratio = Math.max(0.04, Math.min(1, kw / max));
       const alpha = (0.12 + 0.88 * ratio).toFixed(2);
       return `<td class="hm-cell" style="background:rgba(22,142,200,${alpha})"`
-        + ` title="Tgl ${day.day} jam ${String(hour).padStart(2, '0')}:00 — ${kw.toFixed(1)} kW"></td>`;
+        + ` title="Tgl ${day.day} jam ${clock(hour)}:00 — ${kw.toFixed(1)} kW"></td>`;
     }).join('');
     return `<tr><td class="hm-day">${String(day.day).padStart(2, '0')}</td>${cells}</tr>`;
   }).join('');

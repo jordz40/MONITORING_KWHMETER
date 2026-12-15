@@ -518,9 +518,12 @@ def _record_history(meters: list[dict]) -> None:
                     continue
                 storage.write_sample(now, meter)
             _last_sample_slot = slot
-        if _last_finalize_day != now.date():
+        # Follow the reporting day, not the calendar date: with a 07:00 shift
+        # boundary the day that just closed must be rolled up right at 07:00.
+        day = storage.report_day(now)
+        if _last_finalize_day != day:
             storage.finalize_days([meter["id"] for meter in METER_CONFIG])
-            _last_finalize_day = now.date()
+            _last_finalize_day = day
         _storage_state = {"ok": True, "error": None, "lastSample": now.strftime("%Y-%m-%d %H:%M:%S")}
     except Exception as exc:  # a dropped connection must not stop the recording
         app.logger.warning("Gagal mencatat riwayat: %s", exc)

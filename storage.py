@@ -61,11 +61,11 @@ DASHBOARD_HOST = _setting("KWH_DASHBOARD_HOST", "dashboard", "host", "127.0.0.1"
 DASHBOARD_PORT = int(_setting("KWH_DASHBOARD_PORT", "dashboard", "port", "5000"))
 SAMPLE_MINUTES = int(_setting("KWH_SAMPLE_MINUTES", "history", "sample_minutes", "15"))
 
-# A reporting day ends at this hour, not at midnight: the tariff cycle runs
-# 22:00 -> 22:00 (LWBP from 22:00 to 18:00, WBP from 18:00 to 22:00), so one
-# LWBP+WBP cycle fits inside a single row. The row is labelled with the date
-# the day closes on: day "17 Oct" covers 16 Oct 22:00 -> 17 Oct 22:00.
-DAY_END_HOUR = int(_setting("KWH_DAY_END_HOUR", "history", "day_end_hour", "22"))
+# A reporting day starts at this hour, not at midnight. The plant runs three
+# shifts starting at 07:00, so production day "14 Dec" runs 14 Dec 07:00 ->
+# 15 Dec 06:59 and one row holds those three shifts. Keep it at 0 to fall back
+# to plain calendar days (00:00 -> 24:00).
+DAY_END_HOUR = int(_setting("KWH_DAY_END_HOUR", "history", "day_end_hour", "7"))
 
 # A day is trusted only when the readings that bracket it sit this close to the
 # day edges. Allow roughly two sampling intervals, with a floor so that sampling
@@ -81,15 +81,16 @@ BASELINE_MAX_AGE = timedelta(minutes=30)
 def _window(day: date) -> tuple[datetime, datetime]:
     """Start and end of the reporting day labelled `day`.
 
-    With day_end_hour = 0 the day is simply the calendar date. With a closing
-    hour such as 22 the day is the 24 hours ending at that hour, labelled with
-    the date it closes on, so one row holds a complete LWBP + WBP cycle.
+    With day_end_hour = 0 the day is simply the calendar date. With a shift
+    boundary such as 7 the day is the 24 hours *starting* at that hour and it
+    keeps the date it starts on: day "14 Dec" covers 14 Dec 07:00 through
+    15 Dec 06:59, which is the three shifts of that production date.
     """
     if DAY_END_HOUR == 0:
         start = datetime.combine(day, time.min)
         return start, start + timedelta(days=1)
-    end = datetime.combine(day, time(hour=DAY_END_HOUR))
-    return end - timedelta(days=1), end
+    start = datetime.combine(day, time(hour=DAY_END_HOUR))
+    return start, start + timedelta(days=1)
 
 
 def _cycle_day(moment: datetime) -> date:
@@ -97,7 +98,12 @@ def _cycle_day(moment: datetime) -> date:
     if DAY_END_HOUR == 0:
         return moment.date()
     day = moment.date()
-    return day if moment.time() < time(hour=DAY_END_HOUR) else day + timedelta(days=1)
+    return day if moment.time() >= time(hour=DAY_END_HOUR) else day - timedelta(days=1)
+
+
+def report_day(moment: datetime | None = None) -> date:
+    """The reporting day a moment belongs to (today when omitted)."""
+    return _cycle_day(moment or datetime.now())
 
 
 def day_window(day: date) -> tuple[datetime, datetime]:
